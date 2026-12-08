@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IT Incident Operations &amp; SLA Analytics Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .tab-btn[aria-selected="true"] { background-color: #4f46e5; color: #ffffff; box-shadow: 0 1px 2px rgba(79,70,229,0.25); }
+    .tab-btn[aria-selected="false"] { background-color: #ffffff; color: #475569; border: 1px solid #e2e8f0; }
+    .tab-btn[aria-selected="false"]:hover { background-color: #f1f5f9; color: #0f172a; }
+    .prio-pill[aria-pressed="true"] { background-color: #0f172a; color: #ffffff; border-color: #0f172a; }
+    .prio-pill[aria-pressed="false"] { background-color: #ffffff; color: #334155; border-color: #cbd5e1; }
+    .prio-pill[aria-pressed="false"]:hover { background-color: #f1f5f9; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              Portfolio Project
+            </span>
+            <span class="text-xs font-medium text-slate-500">Feb 2016 – Feb 2017 · 141,712 Events → 24,918 Incidents</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 mt-1">
+            IT Incident Operations &amp; SLA Analytics
+          </h1>
+        </div>
+
+        <!-- View Tabs -->
+        <nav class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Dashboard sections">
+          <button id="tab-overview" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition cursor-pointer" role="tab" aria-selected="true" data-view="overview">
+            Overview &amp; SLA Drivers
+          </button>
+          <button id="tab-breakdown" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition cursor-pointer" role="tab" aria-selected="false" data-view="breakdown">
+            Categories &amp; Groups
+          </button>
+          <button id="tab-quality" class="tab-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition cursor-pointer" role="tab" aria-selected="false" data-view="quality">
+            Data Quality &amp; Cleaning
+          </button>
+        </nav>
+      </div>
+
+      <!-- Priority Filter Bar -->
+      <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mr-1">Filter by Priority:</span>
+        <button class="prio-pill px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer" aria-pressed="true" data-priority="ALL">All Priorities (24,918)</button>
+        <button class="prio-pill px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer" aria-pressed="false" data-priority="1 - Critical">1 - Critical (270)</button>
+        <button class="prio-pill px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer" aria-pressed="false" data-priority="2 - High">2 - High (408)</button>
+        <button class="prio-pill px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer" aria-pressed="false" data-priority="3 - Moderate">3 - Moderate (23,466)</button>
+        <button class="prio-pill px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer" aria-pressed="false" data-priority="4 - Low">4 - Low (774)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Key performance indicators">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Unique Incidents</div>
+        <div id="kpi-incidents" class="text-3xl font-extrabold text-slate-900 mt-1.5">—</div>
+        <div id="kpi-incidents-sub" class="text-xs text-slate-500 mt-1">—</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Incident SLA Compliance</div>
+        <div class="flex items-baseline gap-2 mt-1.5">
+          <div id="kpi-sla" class="text-3xl font-extrabold text-teal-700">—</div>
+          <span id="kpi-sla-badge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">—</span>
+        </div>
+        <div id="kpi-sla-sub" class="text-xs text-slate-500 mt-1">—</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Median Resolution Time</div>
+        <div id="kpi-res" class="text-3xl font-extrabold text-indigo-700 mt-1.5">—</div>
+        <div id="kpi-res-sub" class="text-xs text-slate-500 mt-1">—</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Avg Reassignments</div>
+        <div id="kpi-reass" class="text-3xl font-extrabold text-amber-700 mt-1.5">—</div>
+        <div id="kpi-reass-sub" class="text-xs text-slate-500 mt-1">—</div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: OVERVIEW & SLA DRIVERS -->
+    <div id="view-overview" class="space-y-6">
+      <!-- Featured Visual Insight Callout -->
+      <section class="bg-gradient-to-r from-indigo-50 via-white to-teal-50 rounded-xl border border-indigo-200/80 p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-700">Key Visual Insight</div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">
+              A single ticket handoff cuts SLA compliance by 21 points and multiplies resolution time 62×
+            </h2>
+            <p class="text-sm text-slate-600">
+              Incidents resolved with <strong>0 reassignments</strong> meet SLA <strong>78.4%</strong> of the time (0.7h median). At <strong>1 reassignment</strong>, SLA falls to <strong>57.1%</strong> (42.1h median), and by <strong>7+ handoffs</strong> it collapses to <strong>5.6%</strong> (361.5h median). Meanwhile, <strong>Critical (1.9%)</strong> and <strong>High (0.5%)</strong> priorities miss SLA almost universally.
+            </p>
+          </div>
+          <div class="flex-shrink-0 flex items-center gap-3 bg-white px-4 py-3 rounded-lg border border-slate-200 shadow-sm">
+            <div class="text-center">
+              <div class="text-xs text-slate-500 font-medium">0 Handoffs</div>
+              <div class="text-lg font-extrabold text-teal-700">78.4%</div>
+            </div>
+            <div class="text-slate-300 font-bold text-lg">→</div>
+            <div class="text-center">
+              <div class="text-xs text-slate-500 font-medium">1 Handoff</div>
+              <div class="text-lg font-extrabold text-amber-600">57.1%</div>
+            </div>
+            <div class="text-slate-300 font-bold text-lg">→</div>
+            <div class="text-center">
+              <div class="text-xs text-slate-500 font-medium">7+ Handoffs</div>
+              <div class="text-lg font-extrabold text-rose-700">5.6%</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Charts Grid -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Chart 1: Reassignment Impact -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">The Handoff Penalty: Reassignments vs. SLA &amp; Speed</h3>
+              <p class="text-xs text-slate-500">SLA compliance (%) and median resolution hours by ticket reassignment count</p>
+            </div>
+            <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start">
+              <button id="reass-mode-sla" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm cursor-pointer" data-mode="sla">SLA &amp; Hours</button>
+              <button id="reass-mode-vol" class="px-2.5 py-1 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 cursor-pointer" data-mode="vol">Volume</button>
+            </div>
+          </div>
+          <div class="relative h-80">
+            <canvas id="reassChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Priority Comparison -->
+        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="mb-4">
+            <h3 class="text-base font-bold text-slate-900">SLA Compliance &amp; Speed by Priority</h3>
+            <p class="text-xs text-slate-500">Click any priority pill above to cross-filter the entire dashboard</p>
+          </div>
+          <div class="relative h-80">
+            <canvas id="priorityChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chart 3: Monthly Volume & SLA Turnaround -->
+      <section class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Monthly Incident Volume &amp; SLA Turnaround (Feb 2016 – Feb 2017)</h3>
+            <p class="text-xs text-slate-500">98.1% of incidents occurred in Mar–May 2016, where SLA compliance nearly doubled from 39.9% (Mar) to 77.5% (May)</p>
+          </div>
+          <span class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md self-start">
+            Filtered by active priority
+          </span>
+        </div>
+        <div class="relative h-72">
+          <canvas id="monthlyChart"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <!-- VIEW 2: CATEGORIES & ASSIGNMENT GROUPS -->
+    <div id="view-breakdown" class="hidden space-y-6">
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Top 10 Categories Chart -->
+        <div class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="mb-4">
+            <h3 class="text-base font-bold text-slate-900">Top 10 Incident Categories</h3>
+            <p class="text-xs text-slate-500">Volume colored by SLA compliance: <span class="text-teal-700 font-semibold">≥70%</span>, <span class="text-amber-600 font-semibold">55–70%</span>, <span class="text-rose-600 font-semibold">&lt;55%</span></p>
+          </div>
+          <div class="relative h-96">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Top 10 Assignment Groups Table -->
+        <div class="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Top 10 Assignment Groups</h3>
+              <p class="text-xs text-slate-500">Compare workload, SLA performance, speed, and handoffs</p>
+            </div>
+            <select id="group-sort" class="text-xs font-medium border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="incidents">Sort: Most Incidents</option>
+              <option value="sla_asc">Sort: Lowest SLA %</option>
+              <option value="res_desc">Sort: Slowest Median Hrs</option>
+              <option value="reass_desc">Sort: Highest Reassignments</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th class="py-2.5 pr-3">Group</th>
+                  <th class="py-2.5 px-2 text-right">Incidents</th>
+                  <th class="py-2.5 px-3">SLA Met</th>
+                  <th class="py-2.5 px-2 text-right">Med. Hrs</th>
+                  <th class="py-2.5 pl-2 text-right">Avg Reass.</th>
+                </tr>
+              </thead>
+              <tbody id="group-table-body" class="divide-y divide-slate-100 text-slate-700"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- VIEW 3: DATA QUALITY & CLEANING -->
+    <div id="view-quality" class="hidden space-y-6">
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="text-xs font-bold uppercase tracking-wider text-indigo-600">1. Missing-Value Normalization</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-1">894,597 "?" → Null</div>
+          <p class="text-sm text-slate-600 mt-2">
+            Replaced literal <code>"?"</code> sentinel strings across 18 columns with proper missing values (empty/NaN) without inventing a single value or deleting any records.
+          </p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="text-xs font-bold uppercase tracking-wider text-teal-600">2. Timestamp Parsing</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-1">5 Columns → ISO-8601</div>
+          <p class="text-sm text-slate-600 mt-2">
+            Parsed <code>opened_at</code>, <code>sys_created_at</code>, <code>sys_updated_at</code>, <code>resolved_at</code>, and <code>closed_at</code> strictly from <code>d/m/yyyy HH:MM</code> to <code>YYYY-MM-DD HH:MM:SS</code> with 0 failures.
+          </p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="text-xs font-bold uppercase tracking-wider text-rose-600">3. Event vs. Incident Deduplication</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-1">93.5% → 63.4% SLA</div>
+          <p class="text-sm text-slate-600 mt-2">
+            Raw event rows show 93.5% <code>made_sla = true</code> because early lifecycle updates default to true. Aggregating to the final state of all <strong>24,918 unique incidents</strong> exposes the true <strong>63.42%</strong> SLA rate.
+          </p>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-base font-bold text-slate-900 mb-3">Preserved Anomalies &amp; Lifecycle Audit</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-600">
+          <div class="p-4 rounded-lg bg-slate-50 border border-slate-200">
+            <div class="font-semibold text-slate-900 mb-1">Preserved Unusual Values</div>
+            <ul class="list-disc pl-5 space-y-1">
+              <li>All <strong>141,712 rows</strong> and <strong>36 columns</strong> retained intact.</li>
+              <li><strong>5 rows</strong> with <code>incident_state = -100</code> preserved for audit transparency.</li>
+              <li><strong>167 rows</strong> with <code>vendor = "code 8s"</code> and <strong>1 row</strong> with <code>Resolved</code> + <code>active = false</code> kept unaltered.</li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-lg bg-slate-50 border border-slate-200">
+            <div class="font-semibold text-slate-900 mb-1">Reopened Tickets Impact</div>
+            <ul class="list-disc pl-5 space-y-1">
+              <li>Only <strong>1.10%</strong> of incidents (275 / 24,918) were reopened.</li>
+              <li>Reopened incidents suffer a <strong>24.36%</strong> SLA rate and <strong>236.6h</strong> median resolution time vs. <strong>63.86%</strong> SLA and <strong>21.2h</strong> for non-reopened tickets.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-xs text-slate-400 flex flex-col sm:flex-row justify-between gap-2 border-t border-slate-200 mt-6">
+    <span>Source: Cleaned IT Incident Event Log (24,918 unique incidents / 141,712 events, Feb 2016 – Feb 2017)</span>
+    <span>All metrics computed directly from incident-level final states · Zero synthetic values</span>
+  </footer>
+
+  <script>
+    const DATA = {"meta":{"total_events":141712,"total_incidents":24918,"date_start":"2016-02-29","date_end":"2017-02-16","overall_sla_pct":63.42,"overall_med_res_hrs":22.1,"overall_avg_reass":0.94,"overall_reopen_pct":1.1},"priority_summary":[{"priority":"1 - Critical","incidents":270,"sla_met_pct":1.85,"med_res_hrs":80.24,"avg_reass":1.16,"reopen_pct":0.0},{"priority":"2 - High","incidents":408,"sla_met_pct":0.49,"med_res_hrs":38.23,"avg_reass":1.46,"reopen_pct":1.23},{"priority":"3 - Moderate","incidents":23466,"sla_met_pct":64.54,"med_res_hrs":21.55,"avg_reass":0.93,"reopen_pct":1.14},{"priority":"4 - Low","incidents":774,"sla_met_pct":84.11,"med_res_hrs":5.02,"avg_reass":0.81,"reopen_pct":0.26}],"reass_summary":[{"reass_bucket":"0","incidents":13549,"sla_met_pct":78.39,"med_res_hrs":0.68},{"reass_bucket":"1","incidents":6238,"sla_met_pct":57.07,"med_res_hrs":42.05},{"reass_bucket":"2","incidents":2283,"sla_met_pct":39.86,"med_res_hrs":102.97},{"reass_bucket":"3","incidents":1234,"sla_met_pct":32.9,"med_res_hrs":146.1},{"reass_bucket":"4","incidents":695,"sla_met_pct":25.18,"med_res_hrs":186.1},{"reass_bucket":"5-6","incidents":564,"sla_met_pct":19.68,"med_res_hrs":236.68},{"reass_bucket":"7+","incidents":355,"sla_met_pct":5.63,"med_res_hrs":361.45}],"monthly_summary":[{"opened_month":"2016-02","incidents":207,"sla_met_pct":64.73,"med_res_hrs":53.79,"avg_reass":0.74},{"opened_month":"2016-03","incidents":8995,"sla_met_pct":39.86,"med_res_hrs":71.18,"avg_reass":1.24},{"opened_month":"2016-04","incidents":7934,"sla_met_pct":76.7,"med_res_hrs":4.33,"avg_reass":0.8},{"opened_month":"2016-05","incidents":7508,"sla_met_pct":77.52,"med_res_hrs":2.9,"avg_reass":0.74},{"opened_month":"2016-06","incidents":5,"sla_met_pct":80.0,"med_res_hrs":26.65,"avg_reass":1.0},{"opened_month":"2016-07","incidents":14,"sla_met_pct":78.57,"med_res_hrs":34.79,"avg_reass":1.79},{"opened_month":"2016-08","incidents":15,"sla_met_pct":46.67,"med_res_hrs":145.18,"avg_reass":0.93},{"opened_month":"2016-09","incidents":12,"sla_met_pct":58.33,"med_res_hrs":64.45,"avg_reass":0.67},{"opened_month":"2016-10","incidents":16,"sla_met_pct":43.75,"med_res_hrs":110.98,"avg_reass":1.5},{"opened_month":"2016-11","incidents":26,"sla_met_pct":65.38,"med_res_hrs":1.14,"avg_reass":0.62},{"opened_month":"2016-12","incidents":37,"sla_met_pct":62.16,"med_res_hrs":43.92,"avg_reass":0.54},{"opened_month":"2017-01","incidents":94,"sla_met_pct":56.38,"med_res_hrs":57.1,"avg_reass":0.98},{"opened_month":"2017-02","incidents":55,"sla_met_pct":90.91,"med_res_hrs":2.87,"avg_reass":0.49}],"monthly_priority":[{"opened_month":"2016-02","priority":"1 - Critical","incidents":6,"sla_met":1,"med_res_hrs":439.79,"avg_reass":1.17,"reopened":0,"reassigned":1},{"opened_month":"2016-02","priority":"2 - High","incidents":3,"sla_met":0,"med_res_hrs":26.78,"avg_reass":2.0,"reopened":0,"reassigned":3},{"opened_month":"2016-02","priority":"3 - Moderate","incidents":163,"sla_met":123,"med_res_hrs":52.83,"avg_reass":0.77,"reopened":3,"reassigned":71},{"opened_month":"2016-02","priority":"4 - Low","incidents":35,"sla_met":10,"med_res_hrs":404.49,"avg_reass":0.46,"reopened":0,"reassigned":8},{"opened_month":"2016-03","priority":"1 - Critical","incidents":88,"sla_met":1,"med_res_hrs":115.43,"avg_reass":0.84,"reopened":0,"reassigned":45},{"opened_month":"2016-03","priority":"2 - High","incidents":140,"sla_met":1,"med_res_hrs":92.4,"avg_reass":1.56,"reopened":3,"reassigned":90},{"opened_month":"2016-03","priority":"3 - Moderate","incidents":8418,"sla_met":3320,"med_res_hrs":70.68,"avg_reass":1.24,"reopened":126,"reassigned":4729},{"opened_month":"2016-03","priority":"4 - Low","incidents":349,"sla_met":263,"med_res_hrs":53.08,"avg_reass":1.19,"reopened":1,"reassigned":161},{"opened_month":"2016-04","priority":"1 - Critical","incidents":84,"sla_met":1,"med_res_hrs":31.34,"avg_reass":1.23,"reopened":0,"reassigned":55},{"opened_month":"2016-04","priority":"2 - High","incidents":144,"sla_met":0,"med_res_hrs":45.1,"avg_reass":1.4,"reopened":0,"reassigned":86},{"opened_month":"2016-04","priority":"3 - Moderate","incidents":7563,"sla_met":5948,"med_res_hrs":3.8,"avg_reass":0.79,"reopened":69,"reassigned":3056},{"opened_month":"2016-04","priority":"4 - Low","incidents":143,"sla_met":136,"med_res_hrs":2.18,"avg_reass":0.62,"reopened":0,"reassigned":47},{"opened_month":"2016-05","priority":"1 - Critical","incidents":83,"sla_met":2,"med_res_hrs":72.07,"avg_reass":1.46,"reopened":0,"reassigned":54},{"opened_month":"2016-05","priority":"2 - High","incidents":117,"sla_met":1,"med_res_hrs":21.53,"avg_reass":1.44,"reopened":2,"reassigned":74},{"opened_month":"2016-05","priority":"3 - Moderate","incidents":7070,"sla_met":5584,"med_res_hrs":2.85,"avg_reass":0.73,"reopened":66,"reassigned":2682},{"opened_month":"2016-05","priority":"4 - Low","incidents":238,"sla_met":233,"med_res_hrs":0.12,"avg_reass":0.47,"reopened":1,"reassigned":77},{"opened_month":"2016-06","priority":"3 - Moderate","incidents":5,"sla_met":4,"med_res_hrs":26.65,"avg_reass":1.0,"reopened":0,"reassigned":2},{"opened_month":"2016-07","priority":"3 - Moderate","incidents":14,"sla_met":11,"med_res_hrs":34.79,"avg_reass":1.79,"reopened":1,"reassigned":10},{"opened_month":"2016-08","priority":"3 - Moderate","incidents":15,"sla_met":7,"med_res_hrs":145.18,"avg_reass":0.93,"reopened":0,"reassigned":7},{"opened_month":"2016-09","priority":"1 - Critical","incidents":2,"sla_met":0,"med_res_hrs":331.25,"avg_reass":0.5,"reopened":0,"reassigned":1},{"opened_month":"2016-09","priority":"3 - Moderate","incidents":10,"sla_met":7,"med_res_hrs":41.2,"avg_reass":0.7,"reopened":0,"reassigned":4},{"opened_month":"2016-10","priority":"3 - Moderate","incidents":16,"sla_met":7,"med_res_hrs":110.97,"avg_reass":1.5,"reopened":1,"reassigned":9},{"opened_month":"2016-11","priority":"1 - Critical","incidents":1,"sla_met":0,"med_res_hrs":306.93,"avg_reass":0.0,"reopened":0,"reassigned":0},{"opened_month":"2016-11","priority":"3 - Moderate","incidents":25,"sla_met":17,"med_res_hrs":1.12,"avg_reass":0.64,"reopened":0,"reassigned":10},{"opened_month":"2016-12","priority":"1 - Critical","incidents":1,"sla_met":0,"med_res_hrs":59.8,"avg_reass":0.0,"reopened":0,"reassigned":0},{"opened_month":"2016-12","priority":"3 - Moderate","incidents":36,"sla_met":23,"med_res_hrs":42.04,"avg_reass":0.56,"reopened":0,"reassigned":15},{"opened_month":"2017-01","priority":"1 - Critical","incidents":4,"sla_met":0,"med_res_hrs":57.44,"avg_reass":1.5,"reopened":0,"reassigned":2},{"opened_month":"2017-01","priority":"2 - High","incidents":4,"sla_met":0,"med_res_hrs":117.44,"avg_reass":0.5,"reopened":0,"reassigned":2},{"opened_month":"2017-01","priority":"3 - Moderate","incidents":86,"sla_met":53,"med_res_hrs":57.1,"avg_reass":0.98,"reopened":2,"reassigned":48},{"opened_month":"2017-02","priority":"1 - Critical","incidents":1,"sla_met":0,"med_res_hrs":14.78,"avg_reass":0.0,"reopened":0,"reassigned":0},{"opened_month":"2017-02","priority":"3 - Moderate","incidents":45,"sla_met":41,"med_res_hrs":2.7,"avg_reass":0.6,"reopened":0,"reassigned":20},{"opened_month":"2017-02","priority":"4 - Low","incidents":9,"sla_met":9,"med_res_hrs":NaN,"avg_reass":0.0,"reopened":0,"reassigned":0}],"reass_priority":[{"priority":"1 - Critical","reass_bucket":"0","incidents":112,"sla_met":4,"med_res_hrs":95.24},{"priority":"1 - Critical","reass_bucket":"1","incidents":83,"sla_met":1,"med_res_hrs":69.63},{"priority":"1 - Critical","reass_bucket":"2","incidents":48,"sla_met":0,"med_res_hrs":59.85},{"priority":"1 - Critical","reass_bucket":"3","incidents":13,"sla_met":0,"med_res_hrs":27.32},{"priority":"1 - Critical","reass_bucket":"4","incidents":4,"sla_met":0,"med_res_hrs":9.94},{"priority":"1 - Critical","reass_bucket":"5-6","incidents":3,"sla_met":0,"med_res_hrs":22.52},{"priority":"1 - Critical","reass_bucket":"7+","incidents":7,"sla_met":0,"med_res_hrs":204.68},{"priority":"2 - High","reass_bucket":"0","incidents":153,"sla_met":1,"med_res_hrs":47.52},{"priority":"2 - High","reass_bucket":"1","incidents":118,"sla_met":1,"med_res_hrs":20.38},{"priority":"2 - High","reass_bucket":"2","incidents":61,"sla_met":0,"med_res_hrs":24.22},{"priority":"2 - High","reass_bucket":"3","incidents":25,"sla_met":0,"med_res_hrs":148.67},{"priority":"2 - High","reass_bucket":"4","incidents":22,"sla_met":0,"med_res_hrs":86.17},{"priority":"2 - High","reass_bucket":"5-6","incidents":18,"sla_met":0,"med_res_hrs":168.9},{"priority":"2 - High","reass_bucket":"7+","incidents":11,"sla_met":0,"med_res_hrs":295.62},{"priority":"3 - Moderate","reass_bucket":"0","incidents":12803,"sla_met":10188,"med_res_hrs":0.63},{"priority":"3 - Moderate","reass_bucket":"1","incidents":5873,"sla_met":3420,"med_res_hrs":42.58},{"priority":"3 - Moderate","reass_bucket":"2","incidents":2121,"sla_met":874,"med_res_hrs":113.17},{"priority":"3 - Moderate","reass_bucket":"3","incidents":1166,"sla_met":381,"med_res_hrs":146.35},{"priority":"3 - Moderate","reass_bucket":"4","incidents":651,"sla_met":164,"med_res_hrs":191.32},{"priority":"3 - Moderate","reass_bucket":"5-6","incidents":526,"sla_met":101,"med_res_hrs":238.08},{"priority":"3 - Moderate","reass_bucket":"7+","incidents":326,"sla_met":17,"med_res_hrs":361.89},{"priority":"4 - Low","reass_bucket":"0","incidents":481,"sla_met":428,"med_res_hrs":0.43},{"priority":"4 - Low","reass_bucket":"1","incidents":164,"sla_met":138,"med_res_hrs":30.98},{"priority":"4 - Low","reass_bucket":"2","incidents":53,"sla_met":36,"med_res_hrs":146.7},{"priority":"4 - Low","reass_bucket":"3","incidents":30,"sla_met":25,"med_res_hrs":143.83},{"priority":"4 - Low","reass_bucket":"4","incidents":18,"sla_met":11,"med_res_hrs":208.14},{"priority":"4 - Low","reass_bucket":"5-6","incidents":17,"sla_met":10,"med_res_hrs":293.47},{"priority":"4 - Low","reass_bucket":"7+","incidents":11,"sla_met":3,"med_res_hrs":458.25}],"category_summary":[{"category":"Category 42","incidents":3558,"sla_met_pct":80.64,"med_res_hrs":0.63,"avg_reass":0.66},{"category":"Category 26","incidents":3338,"sla_met_pct":69.53,"med_res_hrs":5.58,"avg_reass":0.96},{"category":"Category 53","incidents":2678,"sla_met_pct":62.32,"med_res_hrs":27.88,"avg_reass":0.98},{"category":"Category 46","incidents":2432,"sla_met_pct":48.44,"med_res_hrs":65.71,"avg_reass":0.88},{"category":"Category 32","incidents":1522,"sla_met_pct":75.23,"med_res_hrs":1.14,"avg_reass":0.73},{"category":"Category 9","incidents":1155,"sla_met_pct":59.22,"med_res_hrs":45.77,"avg_reass":0.62},{"category":"Category 37","incidents":1144,"sla_met_pct":66.35,"med_res_hrs":22.55,"avg_reass":0.91},{"category":"Category 23","incidents":1063,"sla_met_pct":52.49,"med_res_hrs":46.3,"avg_reass":1.75},{"category":"Category 20","incidents":1047,"sla_met_pct":76.98,"med_res_hrs":1.9,"avg_reass":0.86},{"category":"Category 57","incidents":971,"sla_met_pct":59.84,"med_res_hrs":42.58,"avg_reass":1.4}],"category_priority":[{"priority":"1 - Critical","category":"Category 20","incidents":7,"sla_met":0,"med_res_hrs":49.63,"avg_reass":5.0},{"priority":"1 - Critical","category":"Category 23","incidents":18,"sla_met":0,"med_res_hrs":26.76,"avg_reass":1.89},{"priority":"1 - Critical","category":"Category 26","incidents":4,"sla_met":0,"med_res_hrs":34.26,"avg_reass":3.5},{"priority":"1 - Critical","category":"Category 37","incidents":6,"sla_met":0,"med_res_hrs":59.38,"avg_reass":0.33},{"priority":"1 - Critical","category":"Category 42","incidents":34,"sla_met":1,"med_res_hrs":94.06,"avg_reass":1.0},{"priority":"1 - Critical","category":"Category 46","incidents":95,"sla_met":1,"med_res_hrs":94.13,"avg_reass":0.84},{"priority":"1 - Critical","category":"Category 53","incidents":13,"sla_met":0,"med_res_hrs":147.77,"avg_reass":0.62},{"priority":"1 - Critical","category":"Category 57","incidents":31,"sla_met":0,"med_res_hrs":97.08,"avg_reass":0.87},{"priority":"1 - Critical","category":"Category 9","incidents":1,"sla_met":0,"med_res_hrs":2.8,"avg_reass":0.0},{"priority":"2 - High","category":"Category 20","incidents":7,"sla_met":0,"med_res_hrs":87.47,"avg_reass":0.86},{"priority":"2 - High","category":"Category 23","incidents":53,"sla_met":0,"med_res_hrs":7.87,"avg_reass":2.3},{"priority":"2 - High","category":"Category 26","incidents":18,"sla_met":1,"med_res_hrs":158.83,"avg_reass":1.83},{"priority":"2 - High","category":"Category 32","incidents":9,"sla_met":0,"med_res_hrs":44.65,"avg_reass":1.67},{"priority":"2 - High","category":"Category 37","incidents":19,"sla_met":0,"med_res_hrs":19.97,"avg_reass":0.68},{"priority":"2 - High","category":"Category 42","incidents":33,"sla_met":0,"med_res_hrs":62.35,"avg_reass":1.76},{"priority":"2 - High","category":"Category 46","incidents":63,"sla_met":0,"med_res_hrs":22.32,"avg_reass":1.51},{"priority":"2 - High","category":"Category 53","incidents":28,"sla_met":0,"med_res_hrs":25.62,"avg_reass":2.39},{"priority":"2 - High","category":"Category 57","incidents":31,"sla_met":0,"med_res_hrs":40.03,"avg_reass":1.26},{"priority":"2 - High","category":"Category 9","incidents":6,"sla_met":0,"med_res_hrs":125.47,"avg_reass":0.5},{"priority":"3 - Moderate","category":"Category 20","incidents":1003,"sla_met":776,"med_res_hrs":1.67,"avg_reass":0.83},{"priority":"3 - Moderate","category":"Category 23","incidents":977,"sla_met":546,"med_res_hrs":48.63,"avg_reass":1.72},{"priority":"3 - Moderate","category":"Category 26","incidents":3244,"sla_met":2255,"med_res_hrs":5.65,"avg_reass":0.96},{"priority":"3 - Moderate","category":"Category 32","incidents":1462,"sla_met":1099,"med_res_hrs":1.13,"avg_reass":0.72},{"priority":"3 - Moderate","category":"Category 37","incidents":1096,"sla_met":739,"med_res_hrs":22.51,"avg_reass":0.92},{"priority":"3 - Moderate","category":"Category 42","incidents":3361,"sla_met":2747,"med_res_hrs":0.57,"avg_reass":0.66},{"priority":"3 - Moderate","category":"Category 46","incidents":2242,"sla_met":1156,"med_res_hrs":66.1,"avg_reass":0.87},{"priority":"3 - Moderate","category":"Category 53","incidents":2552,"sla_met":1598,"med_res_hrs":27.81,"avg_reass":0.96},{"priority":"3 - Moderate","category":"Category 57","incidents":896,"sla_met":570,"med_res_hrs":41.98,"avg_reass":1.42},{"priority":"3 - Moderate","category":"Category 9","incidents":1115,"sla_met":654,"med_res_hrs":44.88,"avg_reass":0.61},{"priority":"4 - Low","category":"Category 20","incidents":30,"sla_met":30,"med_res_hrs":0.9,"avg_reass":0.87},{"priority":"4 - Low","category":"Category 23","incidents":15,"sla_met":12,"med_res_hrs":77.68,"avg_reass":1.6},{"priority":"4 - Low","category":"Category 26","incidents":72,"sla_met":65,"med_res_hrs":0.65,"avg_reass":0.58},{"priority":"4 - Low","category":"Category 32","incidents":51,"sla_met":46,"med_res_hrs":0.62,"avg_reass":0.75},{"priority":"4 - Low","category":"Category 37","incidents":23,"sla_met":20,"med_res_hrs":22.52,"avg_reass":0.65},{"priority":"4 - Low","category":"Category 42","incidents":130,"sla_met":121,"med_res_hrs":0.25,"avg_reass":0.4},{"priority":"4 - Low","category":"Category 46","incidents":32,"sla_met":21,"med_res_hrs":67.12,"avg_reass":0.69},{"priority":"4 - Low","category":"Category 53","incidents":85,"sla_met":71,"med_res_hrs":26.97,"avg_reass":1.34},{"priority":"4 - Low","category":"Category 57","incidents":13,"sla_met":11,"med_res_hrs":25.97,"avg_reass":1.31},{"priority":"4 - Low","category":"Category 9","incidents":33,"sla_met":30,"med_res_hrs":49.13,"avg_reass":1.3}],"group_summary":[{"assignment_group":"Group 70","incidents":11041,"sla_met_pct":77.85,"med_res_hrs":0.48,"avg_reass":0.71},{"assignment_group":"Group 25","incidents":1282,"sla_met_pct":42.43,"med_res_hrs":113.41,"avg_reass":1.13},{"assignment_group":"Group 39","incidents":1202,"sla_met_pct":68.72,"med_res_hrs":18.85,"avg_reass":1.38},{"assignment_group":"Group 24","incidents":1065,"sla_met_pct":64.79,"med_res_hrs":24.88,"avg_reass":1.03},{"assignment_group":"Group 23","incidents":812,"sla_met_pct":58.62,"med_res_hrs":28.08,"avg_reass":1.58},{"assignment_group":"Group 64","incidents":719,"sla_met_pct":88.73,"med_res_hrs":0.05,"avg_reass":0.16},{"assignment_group":"Group 73","incidents":578,"sla_met_pct":54.15,"med_res_hrs":58.17,"avg_reass":1.02},{"assignment_group":"Group 28","incidents":548,"sla_met_pct":53.65,"med_res_hrs":49.51,"avg_reass":1.28},{"assignment_group":"Group 27","incidents":518,"sla_met_pct":58.3,"med_res_hrs":29.3,"avg_reass":0.99},{"assignment_group":"Group 20","incidents":445,"sla_met_pct":43.6,"med_res_hrs":74.28,"avg_reass":1.94}],"group_priority":[{"priority":"1 - Critical","assignment_group":"Group 20","incidents":4,"sla_met":2,"med_res_hrs":40.92,"avg_reass":0.25},{"priority":"1 - Critical","assignment_group":"Group 24","incidents":1,"sla_met":0,"med_res_hrs":0.65,"avg_reass":1.0},{"priority":"1 - Critical","assignment_group":"Group 25","incidents":2,"sla_met":0,"med_res_hrs":1.05,"avg_reass":2.0},{"priority":"1 - Critical","assignment_group":"Group 28","incidents":1,"sla_met":0,"med_res_hrs":2.8,"avg_reass":0.0},{"priority":"1 - Critical","assignment_group":"Group 39","incidents":6,"sla_met":0,"med_res_hrs":144.02,"avg_reass":0.67},{"priority":"1 - Critical","assignment_group":"Group 70","incidents":14,"sla_met":0,"med_res_hrs":15.09,"avg_reass":1.79},{"priority":"1 - Critical","assignment_group":"Group 73","incidents":4,"sla_met":0,"med_res_hrs":24.32,"avg_reass":0.75},{"priority":"2 - High","assignment_group":"Group 20","incidents":15,"sla_met":1,"med_res_hrs":90.85,"avg_reass":1.53},{"priority":"2 - High","assignment_group":"Group 23","incidents":8,"sla_met":0,"med_res_hrs":62.97,"avg_reass":1.12},{"priority":"2 - High","assignment_group":"Group 24","incidents":8,"sla_met":0,"med_res_hrs":11.2,"avg_reass":1.75},{"priority":"2 - High","assignment_group":"Group 25","incidents":21,"sla_met":0,"med_res_hrs":119.75,"avg_reass":0.95},{"priority":"2 - High","assignment_group":"Group 27","incidents":4,"sla_met":0,"med_res_hrs":15.38,"avg_reass":0.5},{"priority":"2 - High","assignment_group":"Group 28","incidents":6,"sla_met":0,"med_res_hrs":40.96,"avg_reass":1.0},{"priority":"2 - High","assignment_group":"Group 39","incidents":51,"sla_met":0,"med_res_hrs":338.32,"avg_reass":0.82},{"priority":"2 - High","assignment_group":"Group 64","incidents":1,"sla_met":0,"med_res_hrs":4.47,"avg_reass":2.0},{"priority":"2 - High","assignment_group":"Group 70","incidents":85,"sla_met":0,"med_res_hrs":24.22,"avg_reass":2.31},{"priority":"2 - High","assignment_group":"Group 73","incidents":9,"sla_met":0,"med_res_hrs":45.68,"avg_reass":0.67},{"priority":"3 - Moderate","assignment_group":"Group 20","incidents":416,"sla_met":182,"med_res_hrs":75.04,"avg_reass":1.99},{"priority":"3 - Moderate","assignment_group":"Group 23","incidents":789,"sla_met":463,"med_res_hrs":27.8,"avg_reass":1.56},{"priority":"3 - Moderate","assignment_group":"Group 24","incidents":1037,"sla_met":672,"med_res_hrs":24.83,"avg_reass":1.01},{"priority":"3 - Moderate","assignment_group":"Group 25","incidents":1223,"sla_met":518,"med_res_hrs":112.82,"avg_reass":1.11},{"priority":"3 - Moderate","assignment_group":"Group 27","incidents":497,"sla_met":288,"med_res_hrs":30.43,"avg_reass":1.01},{"priority":"3 - Moderate","assignment_group":"Group 28","incidents":527,"sla_met":282,"med_res_hrs":50.08,"avg_reass":1.3},{"priority":"3 - Moderate","assignment_group":"Group 39","incidents":1115,"sla_met":800,"med_res_hrs":17.73,"avg_reass":1.41},{"priority":"3 - Moderate","assignment_group":"Group 64","incidents":641,"sla_met":562,"med_res_hrs":0.05,"avg_reass":0.12},{"priority":"3 - Moderate","assignment_group":"Group 70","incidents":10580,"sla_met":8249,"med_res_hrs":0.48,"avg_reass":0.7},{"priority":"3 - Moderate","assignment_group":"Group 73","incidents":559,"sla_met":308,"med_res_hrs":62.15,"avg_reass":1.03},{"priority":"4 - Low","assignment_group":"Group 20","incidents":10,"sla_met":9,"med_res_hrs":25.62,"avg_reass":1.3},{"priority":"4 - Low","assignment_group":"Group 23","incidents":15,"sla_met":13,"med_res_hrs":70.45,"avg_reass":2.67},{"priority":"4 - Low","assignment_group":"Group 24","incidents":19,"sla_met":18,"med_res_hrs":45.88,"avg_reass":1.53},{"priority":"4 - Low","assignment_group":"Group 25","incidents":36,"sla_met":26,"med_res_hrs":172.42,"avg_reass":2.06},{"priority":"4 - Low","assignment_group":"Group 27","incidents":17,"sla_met":14,"med_res_hrs":23.18,"avg_reass":0.71},{"priority":"4 - Low","assignment_group":"Group 28","incidents":14,"sla_met":12,"med_res_hrs":29.14,"avg_reass":0.86},{"priority":"4 - Low","assignment_group":"Group 39","incidents":30,"sla_met":26,"med_res_hrs":25.73,"avg_reass":1.43},{"priority":"4 - Low","assignment_group":"Group 64","incidents":77,"sla_met":76,"med_res_hrs":0.02,"avg_reass":0.51},{"priority":"4 - Low","assignment_group":"Group 70","incidents":362,"sla_met":346,"med_res_hrs":0.3,"avg_reass":0.45},{"priority":"4 - Low","assignment_group":"Group 73","incidents":6,"sla_met":5,"med_res_hrs":71.02,"avg_reass":1.5}],"state_counts":{"Active":38716,"New":36407,"Resolved":25751,"Closed":24985,"Awaiting User Info":14642,"Awaiting Vendor":707,"Awaiting Problem":461,"Awaiting Evidence":38,"-100":5}};
+
+    let state = {
+      priority: 'ALL',
+      view: 'overview',
+      reassMode: 'sla',
+      groupSort: 'incidents'
+    };
+
+    let charts = {
+      reass: null,
+      priority: null,
+      monthly: null,
+      category: null
+    };
+
+    const REASS_ORDER = ['0', '1', '2', '3', '4', '5-6', '7+'];
+    const PRIO_ORDER = ['1 - Critical', '2 - High', '3 - Moderate', '4 - Low'];
+
+    function fmtNum(n) { return Number(n).toLocaleString('en-US'); }
+    function fmtHrs(h) {
+      if (h === null || h === undefined || Number.isNaN(h)) return '—';
+      return h < 10 ? h.toFixed(1) + 'h' : Math.round(h).toLocaleString('en-US') + 'h';
+    }
+
+    function getFilteredKPIs() {
+      if (state.priority === 'ALL') {
+        return {
+          incidents: DATA.meta.total_incidents,
+          share: 100,
+          slaPct: DATA.meta.overall_sla_pct,
+          medRes: DATA.meta.overall_med_res_hrs,
+          avgReass: DATA.meta.overall_avg_reass,
+          reopenPct: DATA.meta.overall_reopen_pct
+        };
+      }
+      const row = DATA.priority_summary.find(r => r.priority === state.priority);
+      if (!row) return null;
+      return {
+        incidents: row.incidents,
+        share: (row.incidents / DATA.meta.total_incidents) * 100,
+        slaPct: row.sla_met_pct,
+        medRes: row.med_res_hrs,
+        avgReass: row.avg_reass,
+        reopenPct: row.reopen_pct
+      };
+    }
+
+    function renderKPIs() {
+      const k = getFilteredKPIs();
+      if (!k) return;
+      document.getElementById('kpi-incidents').textContent = fmtNum(k.incidents);
+      document.getElementById('kpi-incidents-sub').textContent =
+        state.priority === 'ALL'
+          ? 'From 141,712 lifecycle events'
+          : `${k.share.toFixed(1)}% of all 24,918 incidents`;
+
+      const slaEl = document.getElementById('kpi-sla');
+      const badgeEl = document.getElementById('kpi-sla-badge');
+      slaEl.textContent = k.slaPct.toFixed(1) + '%';
+
+      if (k.slaPct >= 70) {
+        slaEl.className = 'text-3xl font-extrabold text-teal-700';
+        badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700';
+        badgeEl.textContent = 'Healthy';
+      } else if (k.slaPct >= 50) {
+        slaEl.className = 'text-3xl font-extrabold text-amber-600';
+        badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700';
+        badgeEl.textContent = 'At Risk';
+      } else {
+        slaEl.className = 'text-3xl font-extrabold text-rose-700';
+        badgeEl.className = 'text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700';
+        badgeEl.textContent = 'Critical Gap';
+      }
+
+      document.getElementById('kpi-sla-sub').textContent =
+        state.priority === 'ALL'
+          ? '15,803 met vs. 9,115 missed (final state)'
+          : `Reopen rate: ${k.reopenPct.toFixed(2)}%`;
+
+      document.getElementById('kpi-res').textContent = fmtHrs(k.medRes);
+      document.getElementById('kpi-res-sub').textContent =
+        `${(k.medRes / 24).toFixed(2)} days median resolution`;
+
+      document.getElementById('kpi-reass').textContent = k.avgReass.toFixed(2);
+      document.getElementById('kpi-reass-sub').textContent =
+        state.priority === 'ALL'
+          ? '45.6% of incidents reassigned ≥1 time'
+          : `Average handoffs per ${state.priority} ticket`;
+    }
+
+    function getReassSeries() {
+      if (state.priority === 'ALL') {
+        return REASS_ORDER.map(b => {
+          const r = DATA.reass_summary.find(x => x.reass_bucket === b) || { incidents: 0, sla_met_pct: 0, med_res_hrs: 0 };
+          return { bucket: b, incidents: r.incidents, sla: r.sla_met_pct, medRes: r.med_res_hrs };
+        });
+      }
+      return REASS_ORDER.map(b => {
+        const r = DATA.reass_priority.find(x => x.priority === state.priority && x.reass_bucket === b);
+        if (!r || r.incidents === 0) return { bucket: b, incidents: 0, sla: 0, medRes: null };
+        return { bucket: b, incidents: r.incidents, sla: (r.sla_met / r.incidents) * 100, medRes: r.med_res_hrs };
+      });
+    }
+
+    function renderReassChart() {
+      const rows = getReassSeries();
+      const ctx = document.getElementById('reassChart').getContext('2d');
+      if (charts.reass) charts.reass.destroy();
+
+      const labels = rows.map(r => `${r.bucket} (n=${fmtNum(r.incidents)})`);
+      const barColors = ['#0d9488', '#14b8a6', '#f59e0b', '#f97316', '#ef4444', '#dc2626', '#991b1b'];
+
+      if (state.reassMode === 'sla') {
+        charts.reass = new Chart(ctx, {
+          data: {
+            labels,
+            datasets: [
+              {
+                type: 'bar',
+                label: 'SLA Met (%)',
+                data: rows.map(r => Number(r.sla.toFixed(1))),
+                backgroundColor: barColors,
+                borderRadius: 6,
+                yAxisID: 'y',
+                order: 2
+              },
+              {
+                type: 'line',
+                label: 'Median Resolution (Hours)',
+                data: rows.map(r => r.medRes),
+                borderColor: '#312e81',
+                backgroundColor: '#ffffff',
+                borderWidth: 2.5,
+                pointRadius: 5,
+                pointBorderWidth: 2.5,
+                tension: 0.2,
+                yAxisID: 'y1',
+                order: 1
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { usePointStyle: true, font: { size: 12 } } }
+            },
+            scales: {
+              y: {
+                beginAtZero: true, max: 100,
+                title: { display: true, text: 'SLA Met (%)', color: '#0f766e', font: { weight: '600' } },
+                grid: { color: '#e2e8f0' }
+              },
+              y1: {
+                beginAtZero: true, position: 'right',
+                title: { display: true, text: 'Median Resolution (Hrs)', color: '#312e81', font: { weight: '600' } },
+                grid: { drawOnChartArea: false }
+              },
+              x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+            }
+          }
+        });
+      } else {
+        charts.reass = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: rows.map(r => r.bucket + ' handoffs'),
+            datasets: [{
+              label: 'Unique Incidents',
+              data: rows.map(r => r.incidents),
+              backgroundColor: '#4f46e5',
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, title: { display: true, text: 'Incidents' }, grid: { color: '#e2e8f0' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+    }
+
+    function renderPriorityChart() {
+      const ctx = document.getElementById('priorityChart').getContext('2d');
+      if (charts.priority) charts.priority.destroy();
+
+      const rows = PRIO_ORDER.map(p => DATA.priority_summary.find(x => x.priority === p));
+      const bgColors = rows.map(r => {
+        if (state.priority !== 'ALL' && state.priority !== r.priority) return '#cbd5e1';
+        if (r.sla_met_pct < 10) return '#e11d48';
+        if (r.sla_met_pct < 70) return '#f59e0b';
+        return '#0d9488';
+      });
+
+      charts.priority = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.priority),
+          datasets: [{
+            label: 'SLA Met (%)',
+            data: rows.map(r => r.sla_met_pct),
+            backgroundColor: bgColors,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => {
+                  const r = rows[ctx.dataIndex];
+                  return [
+                    `Incidents: ${fmtNum(r.incidents)}`,
+                    `Median Resolution: ${fmtHrs(r.med_res_hrs)}`,
+                    `Avg Reassignments: ${r.avg_reass}`
+                  ];
+                }
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, max: 100, title: { display: true, text: 'SLA Compliance (%)' }, grid: { color: '#e2e8f0' } },
+            y: { grid: { display: false }, ticks: { font: { weight: '600' } } }
+          }
+        }
+      });
+    }
+
+    function renderMonthlyChart() {
+      const ctx = document.getElementById('monthlyChart').getContext('2d');
+      if (charts.monthly) charts.monthly.destroy();
+
+      const months = DATA.monthly_summary.map(m => m.opened_month);
+      let vols, slas;
+      if (state.priority === 'ALL') {
+        vols = DATA.monthly_summary.map(m => m.incidents);
+        slas = DATA.monthly_summary.map(m => m.sla_met_pct);
+      } else {
+        vols = months.map(mo => {
+          const r = DATA.monthly_priority.find(x => x.opened_month === mo && x.priority === state.priority);
+          return r ? r.incidents : 0;
+        });
+        slas = months.map(mo => {
+          const r = DATA.monthly_priority.find(x => x.opened_month === mo && x.priority === state.priority);
+          return (r && r.incidents > 0) ? Number(((r.sla_met / r.incidents) * 100).toFixed(1)) : null;
+        });
+      }
+
+      charts.monthly = new Chart(ctx, {
+        data: {
+          labels: months,
+          datasets: [
+            {
+              type: 'bar',
+              label: 'Incidents Opened',
+              data: vols,
+              backgroundColor: 'rgba(79, 70, 229, 0.22)',
+              borderColor: '#4f46e5',
+              borderWidth: 1.5,
+              borderRadius: 4,
+              yAxisID: 'y',
+              order: 2
+            },
+            {
+              type: 'line',
+              label: 'SLA Met (%)',
+              data: slas,
+              borderColor: '#0d9488',
+              backgroundColor: '#ffffff',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              pointBorderWidth: 2,
+              spanGaps: true,
+              tension: 0.25,
+              yAxisID: 'y1',
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'top', labels: { usePointStyle: true } } },
+          scales: {
+            y: { beginAtZero: true, title: { display: true, text: 'Incidents', color: '#4f46e5' }, grid: { color: '#e2e8f0' } },
+            y1: { beginAtZero: true, max: 100, position: 'right', title: { display: true, text: 'SLA Met (%)', color: '#0f766e' }, grid: { drawOnChartArea: false } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderCategoryChart() {
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      if (charts.category) charts.category.destroy();
+
+      let rows;
+      if (state.priority === 'ALL') {
+        rows = DATA.category_summary.map(c => ({
+          category: c.category,
+          incidents: c.incidents,
+          sla: c.sla_met_pct,
+          medRes: c.med_res_hrs,
+          avgReass: c.avg_reass
+        }));
+      } else {
+        rows = DATA.category_summary.map(c => {
+          const r = DATA.category_priority.find(x => x.priority === state.priority && x.category === c.category);
+          if (!r || r.incidents === 0) return { category: c.category, incidents: 0, sla: 0, medRes: null, avgReass: 0 };
+          return {
+            category: c.category,
+            incidents: r.incidents,
+            sla: Number(((r.sla_met / r.incidents) * 100).toFixed(1)),
+            medRes: r.med_res_hrs,
+            avgReass: r.avg_reass
+          };
+        }).sort((a, b) => b.incidents - a.incidents);
+      }
+
+      const colors = rows.map(r => r.sla >= 70 ? '#0d9488' : (r.sla >= 55 ? '#f59e0b' : '#e11d48'));
+
+      charts.category = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.category),
+          datasets: [{
+            label: 'Incidents',
+            data: rows.map(r => r.incidents),
+            backgroundColor: colors,
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => {
+                  const r = rows[ctx.dataIndex];
+                  return [
+                    `SLA Met: ${r.sla.toFixed(1)}%`,
+                    `Median Resolution: ${fmtHrs(r.medRes)}`,
+                    `Avg Reassignments: ${r.avgReass.toFixed(2)}`
+                  ];
+                }
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, title: { display: true, text: 'Unique Incidents' }, grid: { color: '#e2e8f0' } },
+            y: { grid: { display: false }, ticks: { font: { size: 12, weight: '500' } } }
+          }
+        }
+      });
+    }
+
+    function renderGroupTable() {
+      let rows;
+      if (state.priority === 'ALL') {
+        rows = DATA.group_summary.map(g => ({
+          group: g.assignment_group,
+          incidents: g.incidents,
+          sla: g.sla_met_pct,
+          medRes: g.med_res_hrs,
+          avgReass: g.avg_reass
+        }));
+      } else {
+        rows = DATA.group_summary.map(g => {
+          const r = DATA.group_priority.find(x => x.priority === state.priority && x.assignment_group === g.assignment_group);
+          if (!r || r.incidents === 0) return { group: g.assignment_group, incidents: 0, sla: 0, medRes: null, avgReass: 0 };
+          return {
+            group: g.assignment_group,
+            incidents: r.incidents,
+            sla: Number(((r.sla_met / r.incidents) * 100).toFixed(1)),
+            medRes: r.med_res_hrs,
+            avgReass: r.avg_reass
+          };
+        });
+      }
+
+      if (state.groupSort === 'incidents') rows.sort((a, b) => b.incidents - a.incidents);
+      else if (state.groupSort === 'sla_asc') rows.sort((a, b) => a.sla - b.sla);
+      else if (state.groupSort === 'res_desc') rows.sort((a, b) => (b.medRes || -1) - (a.medRes || -1));
+      else if (state.groupSort === 'reass_desc') rows.sort((a, b) => b.avgReass - a.avgReass);
+
+      const tbody = document.getElementById('group-table-body');
+      tbody.innerHTML = rows.map(r => {
+        const barColor = r.sla >= 70 ? 'bg-teal-600' : (r.sla >= 55 ? 'bg-amber-500' : 'bg-rose-600');
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2.5 pr-3 font-semibold text-slate-900">${r.group}</td>
+            <td class="py-2.5 px-2 text-right font-medium">${fmtNum(r.incidents)}</td>
+            <td class="py-2.5 px-3">
+              <div class="flex items-center gap-2">
+                <div class="w-16 h-2 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="${barColor} h-full" style="width:${Math.min(100, Math.max(0, r.sla))}%"></div>
+                </div>
+                <span class="text-xs font-semibold w-10 text-right">${r.incidents ? r.sla.toFixed(1) + '%' : '—'}</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-2 text-right text-xs font-medium">${fmtHrs(r.medRes)}</td>
+            <td class="py-2.5 pl-2 text-right text-xs font-medium">${r.incidents ? r.avgReass.toFixed(2) : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderKPIs();
+      if (state.view === 'overview') {
+        renderReassChart();
+        renderPriorityChart();
+        renderMonthlyChart();
+      } else if (state.view === 'breakdown') {
+        renderCategoryChart();
+        renderGroupTable();
+      }
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.prio-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.priority = btn.dataset.priority;
+        document.querySelectorAll('.prio-pill').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.view = btn.dataset.view;
+        document.querySelectorAll('.tab-btn').forEach(b => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
+        ['overview', 'breakdown', 'quality'].forEach(v => {
+          document.getElementById('view-' + v).classList.toggle('hidden', v !== state.view);
+        });
+        renderAll();
+      });
+    });
+
+    ['reass-mode-sla', 'reass-mode-vol'].forEach(id => {
+      document.getElementById(id).addEventListener('click', (e) => {
+        state.reassMode = e.currentTarget.dataset.mode;
+        ['reass-mode-sla', 'reass-mode-vol'].forEach(otherId => {
+          const el = document.getElementById(otherId);
+          const active = el.dataset.mode === state.reassMode;
+          el.className = active
+            ? 'px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm cursor-pointer'
+            : 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 cursor-pointer';
+        });
+        renderReassChart();
+      });
+    });
+
+    document.getElementById('group-sort').addEventListener('change', (e) => {
+      state.groupSort = e.target.value;
+      renderGroupTable();
+    });
+
+    window.addEventListener('DOMContentLoaded', renderAll);
+  </script>
+</body>
+</html>
